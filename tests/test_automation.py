@@ -35,6 +35,48 @@ class AutomationTests(unittest.TestCase):
         snapshot.validate_translation(source, translated)
         for broken in (translated.replace('@@CODE_000@@', ''), translated.replace('## ', '### '), source):
             with self.assertRaises(ValueError): snapshot.validate_translation(source, broken)
+        with self.assertRaises(ValueError) as caught:
+            snapshot.validate_translation(source, translated.replace('@@ANCHOR:one@@', '@@ANCHOR:一@@'))
+        message = str(caught.exception)
+        self.assertIn('anchors differ at position 1', message)
+        self.assertIn("expected '@@ANCHOR:one@@'", message)
+        self.assertIn("got '@@ANCHOR:一@@'", message)
+
+    def test_translation_structure_mismatch_gets_one_bounded_repair(self):
+        page = {'path': '/docs/concepts/tools', 'url': 'https://www.rig.rs/docs/concepts/tools'}
+        english = '# Tools\n\n@@ANCHOR:one@@\n\n## One\n\n@@CODE_000@@'
+        good = '# 工具\n\n@@ANCHOR:one@@\n\n## 第一节\n\n@@CODE_000@@'
+        bad = good.replace('@@ANCHOR:one@@', '@@ANCHOR:一@@')
+        codes = [{'lang': 'rust', 'text': 'fn main() {}'}]
+
+        class FakeClient:
+            def __init__(self, replies):
+                self.replies = list(replies)
+                self.calls = []
+
+            def json(self, system, user):
+                self.calls.append((system, user))
+                return self.replies.pop(0)
+
+        client = FakeClient([{'markdown': bad, 'codes': codes}, {'markdown': good}])
+        translated, repairs = sync_deepseek.translate_page(
+            client, page, english, codes, None, '0.47.2', sync_deepseek.MAX_TRANSLATION_REPAIRS)
+        self.assertEqual(repairs, 1)
+        self.assertEqual(translated, {'markdown': good, 'codes': codes})
+        self.assertEqual(len(client.calls), 2)
+        self.assertIn('structure_problem', client.calls[1][1])
+        self.assertIn('anchors differ at position 1', client.calls[1][1])
+        self.assertIn('@@ANCHOR:one@@', client.calls[1][1])
+
+        exhausted = FakeClient([{'markdown': bad, 'codes': codes}])
+        with self.assertRaisesRegex(ValueError, 'anchors differ'):
+            sync_deepseek.translate_page(exhausted, page, english, codes, None, '0.47.2', 0)
+        self.assertEqual(len(exhausted.calls), 1)
+
+        still_bad = FakeClient([{'markdown': bad, 'codes': codes}, {'markdown': bad}])
+        with self.assertRaisesRegex(ValueError, 'anchors differ'):
+            sync_deepseek.translate_page(still_bad, page, english, codes, None, '0.47.2', 1)
+        self.assertEqual(len(still_bad.calls), 2)
 
     def test_snapshot_extracts_official_expressive_code(self):
         raw = '<h1>Tools</h1><article class="sl-markdown-content"><h2 id="use">Use</h2><pre data-language="rust"><code><div class="ec-line">let x = 1;</div><div class="ec-line">x + 1</div></code></pre></article>'

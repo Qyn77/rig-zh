@@ -204,6 +204,49 @@ def migrate(client, editor, version, files):
     raise RuntimeError('Migration exhausted tool rounds; refusing partial update')
 
 
+MAX_TRANSLATION_REPAIRS = 3
+
+TRANSLATION_RULES = (
+    '\n返回 JSON 对象：markdown（完整中文正文），codes（与官方同数量、同顺序的 lang/text 对象数组）。'
+    '\n结构硬性要求：markdown 中按顺序出现的所有 @@CODE_ 开头、@@ 结尾的代码占位符，'
+    '所有 @@ANCHOR: 开头、@@ 结尾的锚点标记，以及每个标题行行首的 # 数量，必须与 official_markdown 完全一致。'
+    '只翻译标题文字，不得翻译、改写、转义或移动任何 @@ 标记，不得增删、重排标题或改变标题层级。'
+)
+
+REPAIR_RULES = (
+    '\n上一次译文未通过结构校验。只返回 JSON 对象：markdown（修复后的完整中文正文），不要返回其他字段。'
+    '\n保留 rejected_markdown 的中文内容，只修正结构：markdown 中按顺序出现的所有 @@CODE_ 开头、@@ 结尾的代码占位符，'
+    '所有 @@ANCHOR: 开头、@@ 结尾的锚点标记，以及每个标题行行首的 # 数量，必须与 official_markdown 完全一致。'
+    '不得翻译、改写、转义或移动任何 @@ 标记，不得增删、重排标题或改变标题层级。'
+)
+
+
+def translate_page(client, page, english, codes, previous, version, repairs_left):
+    translated = client.json(
+        SYSTEM + TRANSLATION_RULES,
+        json.dumps({'target_rig': version, 'official_url': page['url'], 'official_markdown': english,
+                    'official_codes': codes, 'previous': previous}, ensure_ascii=False))
+    try:
+        validate_translation(english, translated['markdown'])
+        return translated, 0
+    except (KeyError, TypeError, ValueError) as error:
+        if repairs_left <= 0:
+            raise
+        detail = str(error)
+        print(f'Translation structure mismatch on {page["path"]}: {detail}; requesting one repair', flush=True)
+        rejected = translated.get('markdown') if isinstance(translated, dict) else ''
+        repaired = client.json(
+            SYSTEM + REPAIR_RULES,
+            json.dumps({'official_markdown': english,
+                        'rejected_markdown': rejected if isinstance(rejected, str) else '',
+                        'structure_problem': detail}, ensure_ascii=False))
+        validate_translation(english, repaired['markdown'])
+        if not isinstance(translated, dict):
+            translated = {}
+        translated['markdown'] = repaired['markdown']
+        return translated, 1
+
+
 def main():
     candidate = json.loads((ROOT / 'release-candidate.json').read_text())
     if not candidate['update']:
@@ -232,15 +275,15 @@ def main():
                         'chinese': (ROOT / 'content' / (ident + '.md')).read_text(),
                         'codes': json.loads((ROOT / 'content/codes' / (ident + '.codes.json')).read_text())}
     pages = snapshot()
+    repairs_left = MAX_TRANSLATION_REPAIRS
     for page in pages:
         ident = page['id']
         english = (ROOT / 'source' / (ident + '.md')).read_text()
         codes = json.loads((ROOT / 'source' / (ident + '.codes.json')).read_text())
         print('Translating official page', page['path'], flush=True)
-        translated = client.json(SYSTEM + '\n返回 JSON 对象：markdown（完整中文正文），codes（与官方同数量、同顺序的 lang/text 对象数组）。保留所有 @@CODE 和 @@ANCHOR 标记、标题层级。',
-            json.dumps({'target_rig': version, 'official_url': page['url'], 'official_markdown': english,
-                        'official_codes': codes, 'previous': prior.get(ident)}, ensure_ascii=False))
-        validate_translation(english, translated['markdown'])
+        translated, repairs = translate_page(
+            client, page, english, codes, prior.get(ident), version, repairs_left)
+        repairs_left -= repairs
         if len(translated['codes']) != len(codes) or [c['lang'] for c in translated['codes']] != [c['lang'] for c in codes]:
             raise ValueError('Translation omitted or reclassified code blocks')
         (ROOT / 'content' / (ident + '.md')).write_text(translated['markdown'])

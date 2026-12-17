@@ -88,9 +88,34 @@ def snapshot(root=ROOT):
     return pages
 
 
+STRUCTURE_PATTERNS = (
+    (r'@@CODE_\d+@@', 'code placeholders'),
+    (r'@@ANCHOR:[^@]+@@', 'anchors'),
+    (r'^#+ ', 'headings'),
+)
+
+
+def structure_problems(source, translated):
+    problems = []
+    for pattern, label in STRUCTURE_PATTERNS:
+        expected = re.findall(pattern, source, re.M)
+        found = re.findall(pattern, translated, re.M)
+        if expected == found:
+            continue
+        position = next((i for i, (a, b) in enumerate(zip(expected, found)) if a != b),
+                        min(len(expected), len(found)))
+        want = expected[position] if position < len(expected) else None
+        got = found[position] if position < len(found) else None
+        problems.append(
+            f'{label} differ at position {position + 1}: expected {len(expected)} entries, got {len(found)}; '
+            f'first difference: expected {want!r}, got {got!r}')
+    return problems
+
+
 def validate_translation(source, translated):
-    for pattern in (r'@@CODE_\d+@@', r'@@ANCHOR:[^@]+@@', r'^#+ '):
-        if re.findall(pattern, source, re.M) != re.findall(pattern, translated, re.M):
-            raise ValueError('Translation lost/reordered a heading, anchor, or code placeholder')
+    problems = structure_problems(source, translated)
+    if problems:
+        raise ValueError('Translation lost/reordered a heading, anchor, or code placeholder: '
+                         + '; '.join(problems))
     if not re.search(r'[\u4e00-\u9fff]', translated):
         raise ValueError('Translation contains no Chinese text')

@@ -2,7 +2,7 @@ name: Check and sync upstream Rig
 
 on:
   schedule:
-    - cron: '23 1 * * *' # Daily around 09:23 Asia/Shanghai; GitHub may delay scheduled jobs.
+    - cron: '0 16 * * *' # Daily around 00:00 Asia/Shanghai; GitHub may delay scheduled jobs.
   workflow_dispatch:
 
 permissions:
