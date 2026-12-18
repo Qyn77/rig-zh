@@ -26,12 +26,14 @@ class DeepSeek:
         self.model = os.environ.get('DEEPSEEK_MODEL') or 'deepseek-v4-pro'
         self.calls = 0
         self.tokens = 0
-        self.max_calls = int(os.environ.get('SYNC_MAX_CALLS', '180'))
-        self.max_tokens = int(os.environ.get('SYNC_MAX_TOKENS', '1000000'))
+        self.max_calls = int(os.environ.get('SYNC_MAX_CALLS', '240'))
+        self.max_tokens = int(os.environ.get('SYNC_MAX_TOKENS', '2000000'))
 
     def chat(self, messages, tools=None, json_mode=False):
         if self.calls >= self.max_calls or self.tokens >= self.max_tokens:
-            raise RuntimeError('DeepSeek call/token budget reached; candidate will not be published')
+            raise RuntimeError(
+                f'DeepSeek budget reached (calls {self.calls}/{self.max_calls}, '
+                f'tokens {self.tokens}/{self.max_tokens}); candidate will not be published')
         payload = {'model': self.model, 'messages': messages, 'stream': False,
                    'max_tokens': 16000, 'thinking': {'type': 'disabled'}}
         if tools: payload['tools'] = tools
@@ -315,6 +317,7 @@ def main():
     # An independent review request examines final prose and snippets after API repair.
     for page in pages:
         ident = page['id']
+        print('Reviewing translated page', page['path'], flush=True)
         english = (ROOT / 'source' / (ident + '.md')).read_text()
         chinese = (ROOT / 'content' / (ident + '.md')).read_text()
         validate_translation(english, chinese)

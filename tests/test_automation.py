@@ -159,7 +159,10 @@ class AutomationTests(unittest.TestCase):
             self.assertEqual(client.json('Return JSON', 'test'), {'ok': True})
             self.assertEqual(request.call_args[0][0].full_url, 'https://api.deepseek.com/chat/completions')
             self.assertEqual(client.tokens, 200)
-            with self.assertRaisesRegex(RuntimeError, 'budget'): client.chat([])
+            with self.assertRaisesRegex(RuntimeError, 'budget') as caught:
+                client.chat([])
+            self.assertIn('calls 1/1', str(caught.exception))
+            self.assertIn('tokens 200/2000000', str(caught.exception))
 
     def test_candidate_rejects_traversal_ci_and_duplicate_entries(self):
         for name in ('../escape', '.github/workflows/pages.yml', 'source/../../escape'):
