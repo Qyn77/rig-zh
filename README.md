@@ -74,7 +74,7 @@ python3 scripts/verify.py
 
 打开 [仓库 Actions Secrets](https://github.com/Qyn77/rig-zh/settings/secrets/actions)，添加 **DEEPSEEK_API_KEY**。不要把密钥写入代码、Issue 或聊天。
 
-默认使用官方 `https://api.deepseek.com/chat/completions` 和 `deepseek-v4-pro`。可在仓库 Actions Variables 设置 `DEEPSEEK_MODEL` 切换为官方支持的模型。模型调用会消耗你的 DeepSeek 余额；单次同步上限为 240 次请求、累计 200 万 token（达到阈值后停止继续请求，最后一次返回可超出 token 阈值）。只有发现新稳定版本才调用模型。
+默认使用官方 `https://api.deepseek.com/chat/completions` 和 `deepseek-v4-pro`。可在仓库 Actions Variables 设置 `DEEPSEEK_MODEL` 切换为官方支持的模型。模型调用会消耗你的 DeepSeek 余额；单次同步上限为 400 次请求、累计 800 万 token（达到阈值后停止继续请求，最后一次返回可超出 token 阈值）。只有发现新稳定版本才调用模型。
 
 [手动检查 / 查看运行记录](https://github.com/Qyn77/rig-zh/actions/workflows/update.yml)：点击 **Run workflow**，选择 main。无需个人 GitHub Token，版本同步提交和发布使用工作流自带 GITHUB_TOKEN。若分支保护不允许该 Token 推送，提交步骤会失败，需按仓库规则处理，流程不会绕过保护。
 

@@ -26,8 +26,8 @@ class DeepSeek:
         self.model = os.environ.get('DEEPSEEK_MODEL') or 'deepseek-v4-pro'
         self.calls = 0
         self.tokens = 0
-        self.max_calls = int(os.environ.get('SYNC_MAX_CALLS', '240'))
-        self.max_tokens = int(os.environ.get('SYNC_MAX_TOKENS', '2000000'))
+        self.max_calls = int(os.environ.get('SYNC_MAX_CALLS', '400'))
+        self.max_tokens = int(os.environ.get('SYNC_MAX_TOKENS', '8000000'))
 
     def chat(self, messages, tools=None, json_mode=False):
         if self.calls >= self.max_calls or self.tokens >= self.max_tokens:
@@ -298,6 +298,7 @@ def main():
             raise ValueError('Translation omitted or reclassified code blocks')
         (ROOT / 'content' / (ident + '.md')).write_text(translated['markdown'])
         (ROOT / 'content/codes' / (ident + '.codes.json')).write_text(json.dumps(translated['codes'], ensure_ascii=False, indent=2))
+    print(f'Translation complete; model usage: calls {client.calls}, tokens {client.tokens}', flush=True)
     old.update(rig_version=version, rustc=rust)
     active = {f"{p['id']}:{i}" for p in pages for i, c in enumerate(json.loads((ROOT / 'content/codes' / (p['id'] + '.codes.json')).read_text())) if c['lang'] == 'rust'}
     old['blocks'] = {k: {**v, 'status': 'pending', 'sha256': ''} for k, v in old['blocks'].items() if k in active}
@@ -309,6 +310,7 @@ def main():
     files = sorted(p.relative_to(ROOT).as_posix() for p in ROOT.rglob('*')
                    if p.is_file() and allowed_data(p.relative_to(ROOT).as_posix()))
     migrate(client, editor, version, files)
+    print(f'Migration complete; model usage: calls {client.calls}, tokens {client.tokens}', flush=True)
     current = validate_mapping(require_hash=False)
     if current['rig_version'] != version or current['rustc'] != rust:
         raise ValueError('Model changed release identity')
@@ -335,6 +337,7 @@ def main():
                         'updated_codes': json.loads((ROOT / 'content/codes' / (ident + '.codes.json')).read_text())}, ensure_ascii=False))
         if reviewed.get('approved') is not True or reviewed.get('problems'):
             raise RuntimeError('Chinese/API review failed for ' + page['path'])
+    print(f'Review complete; model usage: calls {client.calls}, tokens {client.tokens}', flush=True)
     changed = []
     diffs = []
     for page in pages:
