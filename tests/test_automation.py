@@ -162,7 +162,7 @@ class AutomationTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'budget') as caught:
                 client.chat([])
             self.assertIn('calls 1/1', str(caught.exception))
-            self.assertIn('tokens 200/8000000', str(caught.exception))
+            self.assertIn('tokens 200/15000000', str(caught.exception))
 
     def test_deepseek_retries_malformed_json_once(self):
         import io

@@ -26,8 +26,8 @@ class DeepSeek:
         self.model = os.environ.get('DEEPSEEK_MODEL') or 'deepseek-v4-pro'
         self.calls = 0
         self.tokens = 0
-        self.max_calls = int(os.environ.get('SYNC_MAX_CALLS', '400'))
-        self.max_tokens = int(os.environ.get('SYNC_MAX_TOKENS', '8000000'))
+        self.max_calls = int(os.environ.get('SYNC_MAX_CALLS', '500'))
+        self.max_tokens = int(os.environ.get('SYNC_MAX_TOKENS', '15000000'))
 
     def chat(self, messages, tools=None, json_mode=False):
         if self.calls >= self.max_calls or self.tokens >= self.max_tokens:
@@ -188,6 +188,9 @@ SYSTEM = '''你负责 Rig 官方文档的完整中文适配。中文简明准确
 不能修改自动化脚本、工作流、英文快照、测试基础设施。遇到无法安全迁移的改变，停止并说明，不要掩盖。''' + "\n\n" + (ROOT / "TRANSLATION.md").read_text()
 
 
+MIGRATION_MAX_ROUNDS = int(os.environ.get('SYNC_MIGRATION_ROUNDS', '220'))
+
+
 def migrate(client, editor, version, files):
     messages = [{'role': 'system', 'content': SYSTEM}, {'role': 'user', 'content':
         f'''目标 Rig {version}。文档已按新官方快照翻译，依赖已提升；请实际修复所有代码和必要译文。
@@ -197,21 +200,31 @@ def migrate(client, editor, version, files):
 请保留每个现有 Cargo example 和 feature，维护现有离线测试；新页面代码可添加到最相关的项目。
 不能改 validation.json.rig_version/rustc。必要时更新 VERSIONS.md/QA.md 中文迁移解释，但不要声称已有编译结果。
 文件索引：\n''' + '\n'.join(files)}]
-    for _ in range(100):
+    for round_index in range(1, MIGRATION_MAX_ROUNDS + 1):
+        if round_index % 10 == 0:
+            print(f'Migration round {round_index}/{MIGRATION_MAX_ROUNDS}; calls {client.calls}, tokens {client.tokens}', flush=True)
         message = client.chat(messages, tools=TOOLS)
         # Non-thinking mode: replay only supported assistant fields.
         messages.append({k: v for k, v in message.items() if k in ('role', 'content', 'tool_calls')})
         calls = message.get('tool_calls') or []
         if not calls:
+            print(f'Migration finished at round {round_index}; calls {client.calls}, tokens {client.tokens}', flush=True)
             return
         for call in calls:
+            args = {}
             try:
-                result = editor.execute(call['function']['name'], json.loads(call['function']['arguments']))
-            except (ValueError, KeyError, OSError, subprocess.TimeoutExpired) as error:
+                args = json.loads(call['function']['arguments'])
+                result = editor.execute(call['function']['name'], args)
+            except (ValueError, KeyError, OSError, subprocess.TimeoutExpired, json.JSONDecodeError) as error:
                 result = f'Tool failed: {type(error).__name__}: {error}'
             messages.append({'role': 'tool', 'tool_call_id': call['id'], 'content': result})
-            print('Migration tool:', call['function']['name'], flush=True)
-    raise RuntimeError('Migration exhausted tool rounds; refusing partial update')
+            target = args.get('path') or args.get('project') or args.get('query') or ''
+            print('Migration tool:', call['function']['name'], str(target)[:120], flush=True)
+            if result.startswith('Tool failed'):
+                print('Migration tool result:', result[:300], flush=True)
+    raise RuntimeError(
+        f'Migration exhausted {MIGRATION_MAX_ROUNDS} tool rounds (calls {client.calls}, '
+        f'tokens {client.tokens}); refusing partial update')
 
 
 MAX_TRANSLATION_REPAIRS = 3
