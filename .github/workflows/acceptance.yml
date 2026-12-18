@@ -27,7 +27,7 @@ jobs:
       - name: Real DeepSeek translation, API migration and tool round trip
         env:
           DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
-          DEEPSEEK_MODEL: ${{ vars.DEEPSEEK_MODEL || 'deepseek-v4-pro' }}
+          DEEPSEEK_MODEL: ${{ vars.DEEPSEEK_MODEL || 'deepseek-flash' }}
           SYNC_MAX_CALLS: '8'
           SYNC_MAX_TOKENS: '60000'
         run: python scripts/accept_deepseek.py prepare

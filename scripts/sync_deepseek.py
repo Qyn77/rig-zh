@@ -23,7 +23,7 @@ class DeepSeek:
         self.key = os.environ.pop('DEEPSEEK_API_KEY', '')
         if not self.key:
             raise RuntimeError('请在 GitHub Actions Secrets 配置 DEEPSEEK_API_KEY；本次不会修改线上网站。')
-        self.model = os.environ.get('DEEPSEEK_MODEL') or 'deepseek-v4-pro'
+        self.model = os.environ.get('DEEPSEEK_MODEL') or 'deepseek-flash'
         self.calls = 0
         self.tokens = 0
         self.max_calls = int(os.environ.get('SYNC_MAX_CALLS', '500'))
