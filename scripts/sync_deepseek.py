@@ -58,9 +58,17 @@ class DeepSeek:
         raise RuntimeError('DeepSeek unavailable')
 
     def json(self, system, user):
-        message = self.chat([{'role': 'system', 'content': system},
-                             {'role': 'user', 'content': user}], json_mode=True)
-        return json.loads(message['content'])
+        for attempt in range(2):
+            message = self.chat([{'role': 'system', 'content': system},
+                                 {'role': 'user', 'content': user}], json_mode=True)
+            try:
+                return json.loads(message.get('content'))
+            except (json.JSONDecodeError, TypeError) as error:
+                if attempt:
+                    raise RuntimeError(f'DeepSeek returned invalid JSON twice: {error}') from None
+                print(f'DeepSeek returned invalid JSON ({error}); retrying once', flush=True)
+                system += ('\n上一次响应不是合法 JSON。请重新返回完整、严格合法的 JSON 对象；'
+                           '字符串中的双引号、反斜杠和换行必须正确转义，JSON 前后不要添加任何文字。')
 
 
 def tool(name, description, fields):

@@ -164,6 +164,28 @@ class AutomationTests(unittest.TestCase):
             self.assertIn('calls 1/1', str(caught.exception))
             self.assertIn('tokens 200/2000000', str(caught.exception))
 
+    def test_deepseek_retries_malformed_json_once(self):
+        import io
+        bad = {'choices': [{'finish_reason': 'stop', 'message': {'role': 'assistant', 'content': '{"markdown":'}}],
+               'usage': {'total_tokens': 10}}
+        good = {'choices': [{'finish_reason': 'stop', 'message': {'role': 'assistant', 'content': '{"ok":true}'}}],
+                'usage': {'total_tokens': 20}}
+        with patch.dict(os.environ, {'DEEPSEEK_API_KEY': 'fake-key'}):
+            client = sync_deepseek.DeepSeek()
+        replies = [io.BytesIO(json.dumps(r).encode()) for r in (bad, good)]
+        with patch('urllib.request.urlopen', side_effect=replies) as request:
+            self.assertEqual(client.json('Return JSON', 'test'), {'ok': True})
+            self.assertEqual(request.call_count, 2)
+            self.assertEqual(client.calls, 2)
+            self.assertEqual(client.tokens, 30)
+
+        with patch.dict(os.environ, {'DEEPSEEK_API_KEY': 'fake-key'}):
+            failing = sync_deepseek.DeepSeek()
+        with patch('urllib.request.urlopen', side_effect=lambda *a, **k: io.BytesIO(json.dumps(bad).encode())) as request:
+            with self.assertRaisesRegex(RuntimeError, 'invalid JSON twice'):
+                failing.json('Return JSON', 'test')
+            self.assertEqual(request.call_count, 2)
+
     def test_candidate_rejects_traversal_ci_and_duplicate_entries(self):
         for name in ('../escape', '.github/workflows/pages.yml', 'source/../../escape'):
             with tempfile.TemporaryDirectory() as d:
